@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Dot Estimation Study</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23086B5C'/%3E%3Ccircle cx='10' cy='11' r='3' fill='white'/%3E%3Ccircle cx='21' cy='9' r='3' fill='white'/%3E%3Ccircle cx='16' cy='20' r='3' fill='white'/%3E%3Ccircle cx='24' cy='23' r='3' fill='white'/%3E%3Ccircle cx='8' cy='23' r='3' fill='white'/%3E%3C/svg%3E">
+<style>
+  :root { --ink:#142F38; --muted:#4A6168; --line:#D3DEDF; --accent:#086B5C; --accent-dark:#065548; --bg:#F4F7F7; --err:#A12A2A; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; }
+  body { font-family:Arial, Helvetica, sans-serif; color:var(--ink); background:var(--bg); min-height:100vh; display:flex; flex-direction:column; }
+  header { background:#fff; border-bottom:1px solid var(--line); }
+  .bar { max-width:1040px; margin:0 auto; padding:14px 24px; display:flex; align-items:center; gap:16px; }
+  .brand { font-weight:bold; font-size:16px; display:flex; align-items:center; gap:10px; }
+  .brand svg { width:26px; height:26px; }
+  .progress-wrap { flex:1; display:flex; align-items:center; gap:12px; justify-content:flex-end; }
+  .progress { width:220px; height:8px; background:#E4ECEC; border-radius:4px; overflow:hidden; }
+  .progress > div { height:100%; width:0; background:var(--accent); transition:width .3s; }
+  .progress-label { font-size:13px; color:var(--muted); min-width:110px; text-align:right; }
+  main { flex:1; width:100%; max-width:1040px; margin:0 auto; padding:28px 24px 40px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:34px 40px; box-shadow:0 1px 3px rgba(20,47,56,.05); }
+  .card.narrow { max-width:720px; margin:0 auto; }
+  h1 { font-size:26px; margin:0 0 18px; }
+  h2 { font-size:20px; margin:0 0 10px; }
+  p, li, label { font-size:17px; line-height:1.6; }
+  ul { padding-left:22px; } li { margin:4px 0; }
+  .muted { color:var(--muted); }
+  .small { font-size:14px; }
+  .info { background:var(--bg); border-radius:8px; padding:14px 18px; margin:18px 0; }
+  .info p { margin:4px 0; font-size:15px; }
+  button { font:inherit; font-size:17px; padding:11px 26px; border-radius:8px; border:0; background:var(--accent); color:#fff; cursor:pointer; }
+  button:hover:not(:disabled) { background:var(--accent-dark); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button.secondary { background:#fff; color:var(--accent); border:1.5px solid var(--accent); }
+  .actions { margin-top:26px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .trial-label { font-size:14px; color:var(--muted); margin-bottom:10px; }
+  .stage { width:min(960px, 100%, calc((100vh - 190px) * 1.6)); aspect-ratio:960/600; border:1px solid var(--line);
+           background:#fff; display:flex; align-items:center; justify-content:center; margin:0 auto; }
+  .stage img { width:100%; height:100%; display:block; }
+  .stage .ready { color:var(--muted); font-size:18px; }
+  .answer label { display:block; font-weight:bold; font-size:20px; margin-bottom:4px; }
+  input[type=text] { font:inherit; font-size:22px; padding:10px 14px; width:240px; border:1.5px solid var(--muted); border-radius:8px; }
+  input[type=text]:focus { outline:3px solid rgba(8,107,92,.25); border-color:var(--accent); }
+  input[type=text]::placeholder { color:#9AA9AD; font-style:italic; }
+  .error { color:var(--err); font-size:15px; min-height:22px; margin-top:8px; }
+  .options label { display:flex; gap:10px; align-items:center; padding:8px 12px; margin:6px 0; border:1px solid var(--line); border-radius:8px; cursor:pointer; }
+  .options label:hover { background:var(--bg); }
+  .check { display:flex; gap:12px; align-items:flex-start; margin-top:18px; }
+  .check input { margin-top:6px; width:18px; height:18px; }
+  .spinner { width:36px; height:36px; border:4px solid #E4ECEC; border-top-color:var(--accent); border-radius:50%; animation:spin 1s linear infinite; margin:10px 0 18px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .test-banner { background:#FFF3CD; color:#664D03; text-align:center; font-size:14px; padding:8px; border-bottom:1px solid #F1DC9C; }
+  footer { text-align:center; font-size:13px; color:var(--muted); padding:16px; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<div id="testBanner" class="test-banner hidden"></div>
+<header>
+  <div class="bar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#086B5C"/><circle cx="10" cy="11" r="3" fill="#fff"/><circle cx="21" cy="9" r="3" fill="#fff"/><circle cx="16" cy="20" r="3" fill="#fff"/><circle cx="24" cy="23" r="3" fill="#fff"/><circle cx="8" cy="23" r="3" fill="#fff"/></svg>
+      Dot Estimation Study
+    </div>
+    <div class="progress-wrap" id="progressWrap">
+      <span class="progress-label" id="progressLabel"></span>
+      <div class="progress" aria-hidden="true"><div id="progressFill"></div></div>
+    </div>
+  </div>
+</header>
+<main id="app"></main>
+<footer id="footer"></footer>
+
+<script>
+/* ============================ SETTINGS ============================
+   Edit only this block. Everything else can stay as it is.            */
+const CONFIG = {
+  // Google Apps Script web-app URL (ends in /exec). If empty, the page runs in TEST MODE and saves nothing.
+  DATA_URL: "",
+  // Prolific completion link. Used only for people who arrive from Prolific (their link carries PROLIFIC_PID).
+  PROLIFIC_COMPLETION_URL: "",
+  // Shown on the consent page and in the footer.
+  STUDY_TEAM: "Shengran Yang and Amy Oduor",
+  CONTACT_LINE: "If you have questions about this study, please message the researchers through Prolific or contact the person who sent you this link.",
+  // How long each picture stays on screen (milliseconds).
+  SHOW_MS: 3000,
+  // Smallest browser window allowed, so every participant sees the picture at a similar size.
+  MIN_WIDTH: 900, MIN_HEIGHT: 560,
+};
+/* ================================================================== */
+
+const CONDITIONS = {            // the ONLY difference between groups
+  low:     { anchor: 40,   hint: "e.g., 40"  },
+  control: { anchor: null, hint: ""          },
+  high:    { anchor: 300,  hint: "e.g., 300" },
+};
+const PRACTICE = { image_id: "practice_60", file: "stimuli/practice_60.png", true_count: 60 };
+const TESTS = [80, 90, 100, 110, 120, 130, 140, 150].map(n => {
+  const id = "test_" + String(n).padStart(3, "0");
+  return { image_id: id, file: "stimuli/" + id + ".png", true_count: n };
+});
+const TOTAL_STEPS = 13;   // consent, instructions, practice, 8 pictures, 2 questions
+
+const params = new URLSearchParams(location.search);
+const DEBUG = params.has("debug");
+const FORCED_COND = CONDITIONS[params.get("cond")] ? params.get("cond") : null;
+const IS_TEST = !CONFIG.DATA_URL || DEBUG || !!FORCED_COND || params.get("PROLIFIC_PID") === "test";
+const FROM_PROLIFIC = !!params.get("PROLIFIC_PID");
+
+// Participants who come with a plain link get a random ID that is remembered in this browser,
+// so reloading keeps the same group and the same person cannot easily take the study twice.
+function participantId() {
+  if (FROM_PROLIFIC) return params.get("PROLIFIC_PID");
+  const KEY = "dotStudyParticipantId";
+  let id = null;
+  try { id = localStorage.getItem(KEY); } catch (e) {}
+  if (!id) { id = "web-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8); try { localStorage.setItem(KEY, id); } catch (e) {} }
+  return id;
+}
+
+let condName, COND, HINT_PAREN;
+const SESSION = {
+  submission_id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+  participant_id: participantId(),
+  source: FROM_PROLIFIC ? "prolific" : "link",
+  study_id: params.get("STUDY_ID") || "",
+  session_id: params.get("SESSION_ID") || "",
+  condition: "", anchor_value: "", assignment_source: "",
+  is_test: IS_TEST ? 1 : 0,
+  started_at: new Date().toISOString(),
+  user_agent: navigator.userAgent,
+  screen: `${screen.width}x${screen.height}`,
+  window: `${window.innerWidth}x${window.innerHeight}`,
+};
+const trials = [];
+const survey = {};
+const app = document.getElementById("app");
+let inProgress = false;
+
+/* --------------------------- helpers --------------------------- */
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c])); }
+function page(html, narrow = true) { app.innerHTML = `<div class="card${narrow ? " narrow" : ""}">${html}</div>`; window.scrollTo(0, 0); }
+function nextFrame() { return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function withTimeout(p, ms) { return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]); }
+function progress(step, label) {
+  document.getElementById("progressFill").style.width = Math.round(100 * step / TOTAL_STEPS) + "%";
+  document.getElementById("progressLabel").textContent = label || "";
+}
+function setCondition(name, source) {
+  condName = name; COND = CONDITIONS[name];
+  HINT_PAREN = COND.hint ? ` (${COND.hint})` : "";
+  Object.assign(SESSION, { condition: name, anchor_value: COND.anchor === null ? "" : COND.anchor, assignment_source: source });
+}
+function windowTooSmall() { return window.innerWidth < CONFIG.MIN_WIDTH || window.innerHeight < CONFIG.MIN_HEIGHT; }
+function isPhoneOrTablet() {
+  return /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(navigator.userAgent) ||
+         (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));   // iPadOS reports as Mac
+}
+
+window.addEventListener("beforeunload", e => { if (inProgress) { e.preventDefault(); e.returnValue = ""; } });
+
+/* ------------------------ loading & setup ------------------------ */
+const imageCache = {};
+function preload() {
+  return Promise.all([PRACTICE, ...TESTS].map(s => new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(res);
+    img.onerror = () => rej(new Error("image"));
+    img.src = s.file; img.alt = "A picture of dots"; img.draggable = false; imageCache[s.image_id] = img;
+  })));
+}
+
+// Ask the backend for a group (the one with the fewest people). It also tells us if this person already finished.
+function assignCondition() {
+  if (FORCED_COND) { setCondition(FORCED_COND, "url"); return Promise.resolve({}); }
+  const fallback = () => setCondition(Object.keys(CONDITIONS)[Math.floor(Math.random() * 3)], "random");
+  if (!CONFIG.DATA_URL) { fallback(); return Promise.resolve({}); }
+  const url = `${CONFIG.DATA_URL}?action=assign&pid=${encodeURIComponent(SESSION.participant_id)}&test=${IS_TEST ? 1 : 0}`;
+  return withTimeout(fetch(url).then(r => r.json()), 12000)
+    .then(r => { if (r && CONDITIONS[r.condition]) setCondition(r.condition, "server"); else fallback(); return r || {}; })
+    .catch(() => { fallback(); return {}; });
+}
+
+async function start() {
+  document.getElementById("footer").textContent = "A short research study run by " + CONFIG.STUDY_TEAM + ".";
+  if (IS_TEST) {
+    const b = document.getElementById("testBanner");
+    b.textContent = !CONFIG.DATA_URL ? "TEST MODE: no data is being saved (DATA_URL is empty)."
+                                     : "TEST MODE: answers are saved but marked is_test = 1.";
+    b.classList.remove("hidden");
+  }
+  progress(0, "");
+  if (isPhoneOrTablet()) return blocked("This study needs a computer",
+    "Please open this link on a desktop or laptop computer. The pictures need a large screen, so the study does not work on phones or tablets.");
+  page(`<h1>Loading the study…</h1><div class="spinner"></div><p class="muted">This takes a few seconds.</p>`);
+  let r;
+  try { [, r] = await Promise.all([preload(), assignCondition()]); }
+  catch (e) { return blocked("The study could not load", "Please check your internet connection and reload this page."); }
+  if (r && r.completed) return blocked("You have already taken part", "Our records show that you have already completed this study. Thank you! Each person can take part only once.");
+  consent();
+}
+
+function blocked(title, text) {
+  progress(0, "");
+  page(`<h1>${esc(title)}</h1><p>${esc(text)}</p>`);
+}
+
+/* ----------------------------- pages ----------------------------- */
+function consent() {
+  progress(1, "Step 1 of " + TOTAL_STEPS);
+  page(`
+    <h1>Welcome</h1>
+    <p>Thank you for your interest in this study. You will see pictures of black dots and estimate how many dots each picture contains.</p>
+    <div class="info">
+      <p><b>Time:</b> about 5 minutes</p>
+      <p><b>Device:</b> a desktop or laptop computer</p>
+      <p><b>What we record:</b> your answers and response times. We do not ask for your name, email or any other contact details.</p>
+      <p><b>How the data is used:</b> for a university course research project. Results are reported only as group averages.</p>
+    </div>
+    <p>Taking part is voluntary. You can stop at any time by closing this window, and there is no penalty for stopping. ${esc(CONFIG.CONTACT_LINE)}</p>
+    <label class="check"><input type="checkbox" id="agree"> <span>I am 18 years of age or older, I have read the information above, and I agree to take part.</span></label>
+    <div class="actions"><button id="go" disabled>Continue</button></div>`);
+  const agree = document.getElementById("agree"), go = document.getElementById("go");
+  agree.onchange = () => { go.disabled = !agree.checked; };
+  go.onclick = () => { inProgress = true; SESSION.consented_at = new Date().toISOString(); checkWindow(instructions); };
+}
+
+// Ask for a bigger window if it is too small, so the picture is shown at a similar size for everyone.
+function checkWindow(next) {
+  if (!windowTooSmall()) return next();
+  page(`
+    <h1>Please make your browser window larger</h1>
+    <p>Your window is currently <b id="sz"></b> pixels. The study needs at least <b>${CONFIG.MIN_WIDTH} × ${CONFIG.MIN_HEIGHT}</b> so that each picture fits on the screen.</p>
+    <p class="muted">Maximize the window or exit any zoom (press Ctrl/Cmd and 0), then click the button.</p>
+    <div class="actions"><button id="go">My window is larger now</button></div>
+    <div class="error" id="err"></div>`);
+  const sz = () => { document.getElementById("sz").textContent = `${window.innerWidth} × ${window.innerHeight}`; };
+  sz(); window.onresize = sz;
+  document.getElementById("go").onclick = () => {
+    if (windowTooSmall()) { document.getElementById("err").textContent = "The window is still too small."; return; }
+    window.onresize = null; next();
+  };
+}
+
+function instructions() {
+  progress(2, "Step 2 of " + TOTAL_STEPS);
+  page(`
+    <h1>Instructions</h1>
+    <ul>
+      <li>You will see <b>9 pictures</b> of dots, one at a time. The first one is a practice.</li>
+      <li>Each picture is shown for <b>3 seconds</b> and then disappears. There is not enough time to count every dot, so please give your best estimate.</li>
+      <li>After the picture disappears, type how many dots you think it contained.</li>
+      <li><b>Enter your estimate as a whole number${esc(HINT_PAREN)}.</b></li>
+      <li>You will not be told whether your answers are correct.</li>
+      <li>Please stay on this page until you finish, and do not use any tools to help you count.</li>
+    </ul>
+    <div class="actions"><button id="go">Start the practice picture</button></div>`);
+  document.getElementById("go").onclick = () => runTrial(PRACTICE, 0, true, afterPractice);
+}
+
+function afterPractice() {
+  progress(3, "Practice finished");
+  page(`
+    <h1>Practice finished</h1>
+    <p>Now you will see <b>8 more pictures</b>. They work exactly the same way.</p>
+    <div class="actions"><button id="go">Start</button></div>`);
+  const order = shuffle(TESTS);
+  let i = 0;
+  const next = () => (i < order.length ? runTrial(order[i], ++i, false, next) : attentionCheck());
+  document.getElementById("go").onclick = () => checkWindow(next);
+}
+
+function runTrial(stim, position, isPractice, done) {
+  if (isPractice) progress(2.5, "Practice picture");
+  else progress(3 + position, `Picture ${position} of ${TESTS.length}`);
+  page(`
+    <div class="trial-label">${isPractice ? "Practice picture" : `Picture ${position} of ${TESTS.length}`}</div>
+    <div class="stage" id="stage"><span class="ready">Get ready…</span></div>
+    <div class="answer hidden" id="answer">
+      <label for="est">How many dots were in the picture?</label>
+      <p style="margin:0 0 12px">Enter your estimate as a whole number${esc(HINT_PAREN)}.</p>
+      <input type="text" id="est" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="${esc(COND.hint)}">
+      <div class="error" id="err"></div>
+      <div class="actions" style="margin-top:10px"><button id="next">Next</button></div>
+    </div>`, false);
+  const stage = document.getElementById("stage");
+  const img = imageCache[stim.image_id];
+  let shownAt, hiddenAt, answerShownAt, submitted = false;
+
+  setTimeout(async () => {
+    stage.innerHTML = ""; stage.appendChild(img);
+    await nextFrame(); shownAt = performance.now();
+    await sleep(CONFIG.SHOW_MS);
+    stage.innerHTML = "";
+    await nextFrame(); hiddenAt = performance.now();
+    stage.classList.add("hidden");
+    document.getElementById("answer").classList.remove("hidden");
+    answerShownAt = performance.now();
+    document.getElementById("est").focus();
+  }, 900);
+
+  const submit = () => {
+    if (submitted) return;
+    const raw = document.getElementById("est").value.trim();
+    if (!/^\d+$/.test(raw) || Number(raw) < 1) {
+      document.getElementById("err").textContent = "Please type a whole number using digits only (for example, 75).";
+      return;
+    }
+    submitted = true;
+    trials.push({
+      ...SESSION,
+      image_id: stim.image_id, is_practice: isPractice ? 1 : 0, trial_position: isPractice ? 0 : position,
+      true_count: stim.true_count, estimate: Number(raw),
+      signed_pct_error: +(100 * (Number(raw) - stim.true_count) / stim.true_count).toFixed(2),
+      displayed_ms: Math.round(hiddenAt - shownAt), rt_ms: Math.round(performance.now() - answerShownAt),
+      tab_hidden: document.hidden ? 1 : 0,
+    });
+    done();
+  };
+  document.getElementById("next").onclick = submit;
+  document.getElementById("est").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); submit(); } };
+}
+
+function choice(name, options) {
+  return `<div class="options">${options.map(o => `<label><input type="radio" name="${name}" value="${esc(o)}"> ${esc(o)}</label>`).join("")}</div>`;
+}
+function chosen(name) { return (document.querySelector(`input[name="${name}"]:checked`) || {}).value; }
+
+function attentionCheck() {
+  progress(12, `Question 1 of 2`);
+  page(`
+    <h1>A quick check</h1>
+    <p>Some people answer without reading the question. To show that you are reading carefully, please select <b>“Somewhat disagree”</b> below.</p>
+    ${choice("ac", ["Strongly agree", "Somewhat agree", "Neither agree nor disagree", "Somewhat disagree", "Strongly disagree"])}
+    <div class="error" id="err"></div>
+    <div class="actions"><button id="go">Next</button></div>`);
+  document.getElementById("go").onclick = () => {
+    const v = chosen("ac");
+    if (!v) { document.getElementById("err").textContent = "Please choose one option."; return; }
+    survey.attention_answer = v; survey.attention_pass = v === "Somewhat disagree" ? 1 : 0;
+    strategy();
+  };
+}
+
+function strategy() {
+  progress(13, `Question 2 of 2`);
+  page(`
+    <h1>Last question</h1>
+    <p>How did you make your estimates?</p>
+    ${choice("st", ["I mostly tried to count the dots", "I mostly estimated by eye", "A mix of both"])}
+    <div class="error" id="err"></div>
+    <div class="actions"><button id="go">Submit</button></div>`);
+  document.getElementById("go").onclick = () => {
+    const v = chosen("st");
+    if (!v) { document.getElementById("err").textContent = "Please choose one option."; return; }
+    survey.strategy = v; save();
+  };
+}
+
+/* ------------------------------ saving ------------------------------ */
+async function save() {
+  const payload = { session: SESSION, survey, trials, finished_at: new Date().toISOString() };
+  window.__studyData = payload;
+  let saved = !CONFIG.DATA_URL;
+  if (CONFIG.DATA_URL) {
+    page(`<h1>Saving your answers…</h1><div class="spinner"></div><p class="muted">Please keep this window open for a few seconds.</p>`);
+    const body = JSON.stringify(payload);
+    for (let attempt = 1; attempt <= 4 && !saved; attempt++) {
+      try {
+        // text/plain keeps this a "simple" request, which Google Apps Script accepts from another website.
+        const r = await withTimeout(fetch(CONFIG.DATA_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body }), 20000);
+        const j = await r.json();
+        saved = !!(j && j.ok);
+      } catch (e) { await sleep(1500 * attempt); }
+    }
+    if (!saved && navigator.sendBeacon) saved = navigator.sendBeacon(CONFIG.DATA_URL, new Blob([body], { type: "text/plain" })) ? "beacon" : false;
+  }
+  window.__saveResult = saved;
+  inProgress = false;
+  debrief(saved);
+}
+
+function debrief(saved) {
+  progress(TOTAL_STEPS, "Finished");
+  const prolific = FROM_PROLIFIC && CONFIG.PROLIFIC_COMPLETION_URL;
+  page(`
+    <h1>Thank you for taking part!</h1>
+    ${saved ? "" : `<p class="error">We could not confirm that your answers were saved. ${FROM_PROLIFIC ? "You will still be paid. " : ""}Please let the researchers know so we can check.</p>`}
+    <h2>What this study was about</h2>
+    <p>We are studying whether an example number in the instructions (such as “e.g., 40”) changes people’s estimates. Each participant was randomly shown one of three versions: an example of 40, an example of 300, or no example. The example numbers were <b>not</b> hints about the correct answer: the pictures actually contained between 80 and 150 dots.</p>
+    <p>Please do not share these details with anyone who might take this study, because it could affect their answers.</p>
+    <div class="actions" id="end"></div>`);
+  const end = document.getElementById("end");
+  if (prolific) {
+    end.innerHTML = `<button id="done">Return to Prolific to finish</button><span class="muted small">You will be taken back to Prolific automatically in a few seconds.</span>`;
+    document.getElementById("done").onclick = () => { location.href = CONFIG.PROLIFIC_COMPLETION_URL; };
+    setTimeout(() => { location.href = CONFIG.PROLIFIC_COMPLETION_URL; }, 8000);
+  } else {
+    end.innerHTML = `<p class="muted">You have finished the study. You can now close this window.</p>`;
+  }
+  if (DEBUG) {
+    const b = document.createElement("button");
+    b.className = "secondary"; b.id = "download"; b.textContent = "Download my data (CSV, test only)";
+    b.onclick = () => {
+      const rows = trials.map(t => ({ ...t, ...survey }));
+      const cols = Object.keys(rows[0]);
+      const q = v => { v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+      const csv = [cols.join(","), ...rows.map(r => cols.map(c => q(r[c])).join(","))].join("\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+      a.download = `dot_study_${SESSION.participant_id}.csv`; a.click();
+    };
+    end.appendChild(b);
+  }
+}
+
+start();
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+image_id,file,true_count,role
+practice_60,stimuli/practice_60.png,60,practice
+test_080,stimuli/test_080.png,80,test
+test_090,stimuli/test_090.png,90,test
+test_100,stimuli/test_100.png,100,test
+test_110,stimuli/test_110.png,110,test
+test_120,stimuli/test_120.png,120,test
+test_130,stimuli/test_130.png,130,test
+test_140,stimuli/test_140.png,140,test
+test_150,stimuli/test_150.png,150,test
