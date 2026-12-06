@@ -256,19 +256,19 @@ function consent() {
 }
 
 // Ask for a bigger window if it is too small, so the picture is shown at a similar size for everyone.
-function checkWindow(next) {
+function checkWindow(then) {
+  // The window size when the task starts is what is saved, since the picture is scaled to fit it.
+  const next = () => { SESSION.window = `${window.innerWidth}x${window.innerHeight}`; then(); };
   if (!windowTooSmall()) return next();
   page(`
     <h1>Please make your browser window larger</h1>
-    <p>Your window is currently <b id="sz"></b> pixels. The study needs at least <b>${CONFIG.MIN_WIDTH} × ${CONFIG.MIN_HEIGHT}</b> so that each picture fits on the screen.</p>
+    <p>Your browser window is too small to show the pictures properly.</p>
     <p class="muted">Maximize the window or exit any zoom (press Ctrl/Cmd and 0), then click the button.</p>
     <div class="actions"><button id="go">My window is larger now</button></div>
     <div class="error" id="err"></div>`);
-  const sz = () => { document.getElementById("sz").textContent = `${window.innerWidth} × ${window.innerHeight}`; };
-  sz(); window.onresize = sz;
   document.getElementById("go").onclick = () => {
     if (windowTooSmall()) { document.getElementById("err").textContent = "The window is still too small."; return; }
-    window.onresize = null; next();
+    next();
   };
 }
 
@@ -333,7 +333,7 @@ function runTrial(stim, position, isPractice, done) {
     if (submitted) return;
     const raw = document.getElementById("est").value.trim();
     if (!/^\d+$/.test(raw) || Number(raw) < 1) {
-      document.getElementById("err").textContent = "Please type a whole number using digits only (for example, 75).";
+      document.getElementById("err").textContent = "Please type a whole number using digits only.";
       return;
     }
     submitted = true;
