@@ -5,28 +5,41 @@
  * then Deploy → New deployment → Web app (Execute as: Me, Who has access: Anyone).
  * The web-app URL (ending in /exec) goes into CONFIG.DATA_URL in index.html.
  *
- * The script fills three tabs in the sheet (created automatically):
+ * Tabs it fills in the sheet (created automatically):
+ *   summary       live count per group: finished, passed the attention check, in progress, still needed
  *   trials        one row per picture per participant (9 rows each: 1 practice + 8 test)
  *   participants  one row per finished participant
- *   assignments   which group each participant was put in when they opened the page
+ *   assignments   which group each participant was given when they opened the page
+ *
+ * How exactly 30 / 30 / 30 is reached:
+ *   - A group is "full" when finished + in-progress participants reach QUOTA_PER_GROUP.
+ *   - Opening the page reserves a place in the least-filled open group for HOLD_MINUTES.
+ *     If the person leaves without finishing, the place is released after that time.
+ *   - When all three groups are full, new visitors see "This study is full".
+ * Test runs (?debug=1 or ?cond=...) never use a place and are marked is_test = 1.
  */
 
+var QUOTA_PER_GROUP = 30;
+var HOLD_MINUTES = 20;
+
 var CONDITIONS = ['low', 'control', 'high'];
+var EXAMPLE = { low: 'e.g., 40', control: '(no example)', high: 'e.g., 300' };
 
 var TRIAL_COLS = ['received_at', 'is_test', 'submission_id', 'participant_id', 'source', 'study_id', 'session_id',
   'condition', 'anchor_value', 'assignment_source', 'image_id', 'is_practice', 'trial_position',
   'true_count', 'estimate', 'signed_pct_error', 'displayed_ms', 'rt_ms', 'tab_hidden'];
 
-var PEOPLE_COLS = ['received_at', 'is_test', 'submission_id', 'participant_id', 'source', 'study_id', 'session_id',
-  'condition', 'anchor_value', 'assignment_source', 'attention_answer', 'attention_pass', 'strategy',
+var PEOPLE_COLS = ['received_at', 'is_test', 'within_quota', 'submission_id', 'participant_id', 'source', 'study_id',
+  'session_id', 'condition', 'anchor_value', 'assignment_source', 'attention_answer', 'attention_pass', 'strategy',
   'n_trials', 'started_at', 'consented_at', 'finished_at', 'screen', 'window', 'user_agent'];
 
-var ASSIGN_COLS = ['assigned_at', 'participant_id', 'condition', 'is_test'];
+var ASSIGN_COLS = ['assigned_at', 'participant_id', 'condition', 'is_test', 'assigned_ms'];
 
 /**
  * GET ?action=assign&pid=...&test=0|1
- *   → {"ok":true,"condition":"low"}: the group with the fewest real (non-test) participants so far.
- *   → {"ok":true,"completed":true}: this participant already finished the study (real runs only).
+ *   → {"ok":true,"condition":"low"}   the least-filled group that still has room
+ *   → {"ok":true,"completed":true}    this participant already finished (real runs only)
+ *   → {"ok":true,"full":true}         all three groups are full
  */
 function doGet(e) {
   var p = (e && e.parameter) || {};
@@ -43,9 +56,15 @@ function doPost(e) {
     var people = sheet_(ss, 'participants', PEOPLE_COLS);
 
     // Ignore a repeat of a submission we already stored (e.g. a retry after a slow answer).
-    if (s.submission_id && columnValues_(people, 3).indexOf(String(s.submission_id)) !== -1) {
+    var subCol = PEOPLE_COLS.indexOf('submission_id') + 1;
+    if (s.submission_id && columnValues_(people, subCol).indexOf(String(s.submission_id)) !== -1) {
       return { ok: true, duplicate: true };
     }
+    var isTest = String(s.is_test) === '1';
+    var st = state_(ss);
+    // within_quota = 1 for the first QUOTA_PER_GROUP real finishers of each group (use these for analysis).
+    var withinQuota = isTest ? '' : ((st.finished[s.condition] || 0) < QUOTA_PER_GROUP ? 1 : 0);
+
     var now = new Date().toISOString();
     var trialSheet = sheet_(ss, 'trials', TRIAL_COLS);
     var rows = trials.map(function (t) {
@@ -53,40 +72,100 @@ function doPost(e) {
     });
     if (rows.length) trialSheet.getRange(trialSheet.getLastRow() + 1, 1, rows.length, TRIAL_COLS.length).setValues(rows);
 
-    var person = { received_at: now, n_trials: trials.length, finished_at: d.finished_at };
+    var person = { received_at: now, within_quota: withinQuota, n_trials: trials.length, finished_at: d.finished_at };
     people.appendRow(PEOPLE_COLS.map(function (c) {
       var v = person[c] !== undefined ? person[c] : (sv[c] !== undefined ? sv[c] : s[c]);
       return c === 'received_at' ? v : clean_(v);
     }));
-    return { ok: true, saved: rows.length };
+    writeSummary_(ss);
+    return { ok: true, saved: rows.length, within_quota: withinQuota };
   }));
 }
 
 function assign_(pid, isTest) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = sheet_(ss, 'assignments', ASSIGN_COLS);
-  var data = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues() : [];
-  var real = data.filter(function (r) { return String(r[3]) !== '1'; });
-  if (pid && !isTest) {
-    // Already finished? (Look only at real, non-test submissions.)
-    var people = sheet_(ss, 'participants', PEOPLE_COLS);
-    if (people.getLastRow() > 1) {
-      var rows = people.getRange(2, 2, people.getLastRow() - 1, 3).getValues();   // is_test, submission_id, participant_id
-      for (var k = 0; k < rows.length; k++) {
-        if (String(rows[k][0]) !== '1' && String(rows[k][2]) === pid) return { ok: true, completed: true };
-      }
-    }
-    // Same person reloading the page keeps the same group.
-    for (var i = 0; i < real.length; i++) if (String(real[i][1]) === pid) return { ok: true, condition: real[i][2], repeat: true };
+  var nowMs = Date.now();
+
+  if (isTest) {   // test runs get a random group and never use a place
+    var t = CONDITIONS[Math.floor(Math.random() * 3)];
+    sh.appendRow([new Date(nowMs).toISOString(), clean_(pid), t, 1, nowMs]);
+    return { ok: true, condition: t, test: true };
   }
-  var counts = { low: 0, control: 0, high: 0 };
-  real.forEach(function (r) { if (counts.hasOwnProperty(r[2])) counts[r[2]]++; });
-  var min = Math.min(counts.low, counts.control, counts.high);
-  var pool = CONDITIONS.filter(function (c) { return counts[c] === min; });
+
+  var st = state_(ss, nowMs);
+  if (pid && st.finishedPids[pid]) return { ok: true, completed: true };
+
+  // Someone reloading the page keeps their group, unless their hold expired and that group filled up meanwhile.
+  var mine = pid ? st.latest[pid] : null;
+  if (mine) {
+    var holding = nowMs - mine.ms < HOLD_MINUTES * 60000;
+    if (holding || load_(st, mine.cond) < QUOTA_PER_GROUP) {
+      sh.appendRow([new Date(nowMs).toISOString(), clean_(pid), mine.cond, 0, nowMs]);   // refreshes the hold
+      writeSummary_(ss, nowMs);
+      return { ok: true, condition: mine.cond, repeat: true };
+    }
+  }
+
+  var open = CONDITIONS.filter(function (c) { return load_(st, c) < QUOTA_PER_GROUP; });
+  if (!open.length) return { ok: true, full: true };
+  var min = Math.min.apply(null, open.map(function (c) { return load_(st, c); }));
+  var pool = open.filter(function (c) { return load_(st, c) === min; });
   var cond = pool[Math.floor(Math.random() * pool.length)];
-  sh.appendRow([new Date().toISOString(), clean_(pid), cond, isTest ? 1 : 0]);
+  sh.appendRow([new Date(nowMs).toISOString(), clean_(pid), cond, 0, nowMs]);
+  writeSummary_(ss, nowMs);
   return { ok: true, condition: cond };
 }
+
+/** Counts of real (non-test) participants: finished, passed attention, and currently holding a place. */
+function state_(ss, nowMs) {
+  nowMs = nowMs || Date.now();
+  var st = { finished: {}, passed: {}, active: {}, finishedPids: {}, latest: {} };
+  CONDITIONS.forEach(function (c) { st.finished[c] = 0; st.passed[c] = 0; st.active[c] = 0; });
+
+  var people = sheet_(ss, 'participants', PEOPLE_COLS);
+  readRows_(people, PEOPLE_COLS).forEach(function (r) {
+    if (String(r.is_test) === '1') return;
+    st.finishedPids[String(r.participant_id)] = true;
+    if (st.finished.hasOwnProperty(r.condition)) {
+      st.finished[r.condition]++;
+      if (String(r.attention_pass) === '1') st.passed[r.condition]++;
+    }
+  });
+
+  var assign = sheet_(ss, 'assignments', ASSIGN_COLS);
+  readRows_(assign, ASSIGN_COLS).forEach(function (r) {
+    if (String(r.is_test) === '1') return;
+    st.latest[String(r.participant_id)] = { cond: r.condition, ms: Number(r.assigned_ms) || 0 };
+  });
+  Object.keys(st.latest).forEach(function (pid) {
+    var a = st.latest[pid];
+    if (!st.finishedPids[pid] && nowMs - a.ms < HOLD_MINUTES * 60000 && st.active.hasOwnProperty(a.cond)) st.active[a.cond]++;
+  });
+  return st;
+}
+function load_(st, c) { return st.finished[c] + st.active[c]; }
+
+/** Rewrites the "summary" tab. You can also run refreshSummary() by hand from the Apps Script editor. */
+function writeSummary_(ss, nowMs) {
+  var st = state_(ss, nowMs);
+  var sh = ss.getSheetByName('summary') || ss.insertSheet('summary', 0);
+  var rows = [['Group', 'Example shown', 'Finished', 'Passed attention check', 'In progress now', 'Still needed']];
+  var tot = [0, 0, 0, 0];
+  CONDITIONS.forEach(function (c) {
+    var need = Math.max(0, QUOTA_PER_GROUP - st.finished[c]);
+    rows.push([c, EXAMPLE[c], st.finished[c], st.passed[c], st.active[c], need]);
+    tot[0] += st.finished[c]; tot[1] += st.passed[c]; tot[2] += st.active[c]; tot[3] += need;
+  });
+  rows.push(['Total', '', tot[0], tot[1], tot[2], tot[3]]);
+  rows.push(['', '', '', '', '', '']);
+  rows.push(['Target per group', QUOTA_PER_GROUP, 'Place held for (min)', HOLD_MINUTES, 'Updated', new Date().toISOString()]);
+  rows.push(['Test runs are not counted here.', '', '', '', '', '']);
+  sh.clearContents();
+  sh.getRange(1, 1, rows.length, 6).setValues(rows);
+  sh.setFrozenRows(1);
+}
+function refreshSummary() { writeSummary_(SpreadsheetApp.getActiveSpreadsheet()); }
 
 /* ----------------------------- helpers ----------------------------- */
 function withLock_(fn) {
@@ -100,16 +179,23 @@ function sheet_(ss, name, cols) {
   if (!sh) { sh = ss.insertSheet(name); sh.appendRow(cols); sh.setFrozenRows(1); }
   return sh;
 }
+function readRows_(sh, cols) {
+  if (sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, cols.length).getValues().map(function (v) {
+    var o = {}; cols.forEach(function (c, i) { o[c] = v[i]; }); return o;
+  });
+}
 function columnValues_(sh, col) {
   if (sh.getLastRow() < 2) return [];
   return sh.getRange(2, col, sh.getLastRow() - 1, 1).getValues().map(function (r) { return String(r[0]); });
 }
-/** Text from the browser must never be read as a spreadsheet formula. */
+/** Text from the browser must never be read as a spreadsheet formula or turned into a number. */
 function clean_(v) {
   if (v === undefined || v === null) return '';
   if (typeof v === 'number' || typeof v === 'boolean') return v;
   v = String(v).slice(0, 500);
-  return /^[=+\-@]/.test(v) ? "'" + v : v;
+  // A leading apostrophe makes Sheets keep the value as plain text: no formulas, and IDs made of digits stay exact.
+  return /^[=+\-@]/.test(v) || /^[\d.eE+\-]+$/.test(v) ? "'" + v : v;
 }
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);

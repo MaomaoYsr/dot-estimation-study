@@ -22,3 +22,18 @@ individual estimates, and whether the bias is still there after combining each g
 - Study: `https://maomaoysr.github.io/dot-estimation-study/`
 - Test run (marked `is_test = 1`, not counted): add `?debug=1`, optionally `&cond=low|control|high`
 - Prolific: `…/dot-estimation-study/?PROLIFIC_PID={{%PROLIFIC_PID%}}&STUDY_ID={{%STUDY_ID%}}&SESSION_ID={{%SESSION_ID%}}`
+
+## Getting exactly 30 / 30 / 30
+
+`backend/Code.gs` sets `QUOTA_PER_GROUP = 30` and `HOLD_MINUTES = 20`.
+
+- Opening the page reserves a place in the least-filled group that still has room.
+- A group is full when finished + in-progress participants reach 30. Someone who leaves without
+  finishing frees their place after 20 minutes.
+- When all three groups are full, new visitors see "This study is now full".
+- The `summary` tab of the sheet shows, per group: finished, passed the attention check,
+  in progress now, and still needed.
+- In the rare case that someone finishes after their 20 minutes ran out and their place was
+  given away, their data is still saved with `within_quota = 0`. Analyse rows with
+  `is_test = 0` and `within_quota = 1`: exactly 30 per group.
+- Test runs (`?debug=1` or `?cond=…`) never use a place.

@@ -201,6 +201,9 @@ async function start() {
   try { [, r] = await Promise.all([preload(), assignCondition()]); }
   catch (e) { return blocked("The study could not load", "Please check your internet connection and reload this page."); }
   if (r && r.completed) return blocked("You have already taken part", "Our records show that you have already completed this study. Thank you! Each person can take part only once.");
+  if (r && r.full) return blocked("This study is now full", FROM_PROLIFIC
+    ? "We already have all the participants we need. Please return this study on Prolific (click “Stop without completing”). Thank you for your interest!"
+    : "We already have all the participants we need. Thank you for your interest!");
   consent();
 }
 
