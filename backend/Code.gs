@@ -11,8 +11,9 @@
  *   participants  one row per finished participant
  *   assignments   which group each participant was given when they opened the page
  *
- * How exactly 30 / 30 / 30 is reached:
- *   - A group is "full" when finished + in-progress participants reach QUOTA_PER_GROUP.
+ * How exactly 30 / 30 / 30 VALID participants is reached (valid = finished and passed the attention check):
+ *   - A group is "full" when valid finishers + people still in progress reach QUOTA_PER_GROUP.
+ *   - Someone who finishes but fails the attention check does not use a place, so the group keeps recruiting.
  *   - Opening the page reserves a place in the least-filled open group for HOLD_MINUTES.
  *     If the person leaves without finishing, the place is released after that time.
  *   - When all three groups are full, new visitors see "This study is full".
@@ -62,8 +63,10 @@ function doPost(e) {
     }
     var isTest = String(s.is_test) === '1';
     var st = state_(ss);
-    // within_quota = 1 for the first QUOTA_PER_GROUP real finishers of each group (use these for analysis).
-    var withinQuota = isTest ? '' : ((st.finished[s.condition] || 0) < QUOTA_PER_GROUP ? 1 : 0);
+    // within_quota = 1 for the first QUOTA_PER_GROUP real finishers of each group who passed the attention check.
+    // These are the participants to analyse. Failed checks and late extras get 0 (their data is still saved).
+    var passed = String(sv.attention_pass) === '1';
+    var withinQuota = isTest ? '' : (passed && (st.passed[s.condition] || 0) < QUOTA_PER_GROUP ? 1 : 0);
 
     var now = new Date().toISOString();
     var trialSheet = sheet_(ss, 'trials', TRIAL_COLS);
@@ -118,6 +121,7 @@ function assign_(pid, isTest) {
 }
 
 /** Counts of real (non-test) participants: finished, passed attention, and currently holding a place. */
+// A group's load is what counts against its quota: valid (passed) finishers + people still in progress.
 function state_(ss, nowMs) {
   nowMs = nowMs || Date.now();
   var st = { finished: {}, passed: {}, active: {}, finishedPids: {}, latest: {} };
@@ -144,23 +148,24 @@ function state_(ss, nowMs) {
   });
   return st;
 }
-function load_(st, c) { return st.finished[c] + st.active[c]; }
+function load_(st, c) { return st.passed[c] + st.active[c]; }
 
 /** Rewrites the "summary" tab. You can also run refreshSummary() by hand from the Apps Script editor. */
 function writeSummary_(ss, nowMs) {
   var st = state_(ss, nowMs);
   var sh = ss.getSheetByName('summary') || ss.insertSheet('summary', 0);
-  var rows = [['Group', 'Example shown', 'Finished', 'Passed attention check', 'In progress now', 'Still needed']];
+  var rows = [['Group', 'Example shown', 'Valid (passed attention check)', 'Failed attention check', 'In progress now', 'Valid still needed']];
   var tot = [0, 0, 0, 0];
   CONDITIONS.forEach(function (c) {
-    var need = Math.max(0, QUOTA_PER_GROUP - st.finished[c]);
-    rows.push([c, EXAMPLE[c], st.finished[c], st.passed[c], st.active[c], need]);
-    tot[0] += st.finished[c]; tot[1] += st.passed[c]; tot[2] += st.active[c]; tot[3] += need;
+    var failed = st.finished[c] - st.passed[c];
+    var need = Math.max(0, QUOTA_PER_GROUP - st.passed[c]);
+    rows.push([c, EXAMPLE[c], st.passed[c], failed, st.active[c], need]);
+    tot[0] += st.passed[c]; tot[1] += failed; tot[2] += st.active[c]; tot[3] += need;
   });
   rows.push(['Total', '', tot[0], tot[1], tot[2], tot[3]]);
   rows.push(['', '', '', '', '', '']);
-  rows.push(['Target per group', QUOTA_PER_GROUP, 'Place held for (min)', HOLD_MINUTES, 'Updated', new Date().toISOString()]);
-  rows.push(['Test runs are not counted here.', '', '', '', '', '']);
+  rows.push(['Valid target per group', QUOTA_PER_GROUP, 'Place held for (min)', HOLD_MINUTES, 'Updated', new Date().toISOString()]);
+  rows.push(['Test runs are not counted. Analyse participants with is_test = 0 and within_quota = 1.', '', '', '', '', '']);
   sh.clearContents();
   sh.getRange(1, 1, rows.length, 6).setValues(rows);
   sh.setFrozenRows(1);

@@ -23,17 +23,24 @@ individual estimates, and whether the bias is still there after combining each g
 - Test run (marked `is_test = 1`, not counted): add `?debug=1`, optionally `&cond=low|control|high`
 - Prolific: `…/dot-estimation-study/?PROLIFIC_PID={{%PROLIFIC_PID%}}&STUDY_ID={{%STUDY_ID%}}&SESSION_ID={{%SESSION_ID%}}`
 
-## Getting exactly 30 / 30 / 30
+## Getting exactly 30 / 30 / 30 valid participants
 
+A participant is **valid** when they finish and pass the attention check.
 `backend/Code.gs` sets `QUOTA_PER_GROUP = 30` and `HOLD_MINUTES = 20`.
 
 - Opening the page reserves a place in the least-filled group that still has room.
-- A group is full when finished + in-progress participants reach 30. Someone who leaves without
-  finishing frees their place after 20 minutes.
+- A group is full when valid finishers + people still in progress reach 30.
+  Someone who fails the attention check does not use a place, so that group keeps recruiting.
+  Someone who leaves without finishing frees their place after 20 minutes.
 - When all three groups are full, new visitors see "This study is now full".
-- The `summary` tab of the sheet shows, per group: finished, passed the attention check,
-  in progress now, and still needed.
-- In the rare case that someone finishes after their 20 minutes ran out and their place was
-  given away, their data is still saved with `within_quota = 0`. Analyse rows with
-  `is_test = 0` and `within_quota = 1`: exactly 30 per group.
+- The `summary` tab of the sheet shows, per group: valid, failed the attention check,
+  in progress now, and valid still needed.
+- Analyse participants with `is_test = 0` and `within_quota = 1`: exactly 30 valid per group.
+  Failed checks, and the rare person who finishes after their place was given away, are saved with
+  `within_quota = 0`.
 - Test runs (`?debug=1` or `?cond=…`) never use a place.
+
+**Prolific:** because failed checks are replaced, more than 90 people may need to take part.
+Set the number of places a little higher (for example 100). When the `summary` tab shows
+"Valid still needed" = 0 for every group, stop the study on Prolific; anyone who opens the
+link after that sees the "study is full" page and is asked to return it.
