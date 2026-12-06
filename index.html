@@ -34,6 +34,7 @@
   button:hover:not(:disabled) { background:var(--accent-dark); }
   button:disabled { opacity:.45; cursor:not-allowed; }
   button.secondary { background:#fff; color:var(--accent); border:1.5px solid var(--accent); }
+  button.secondary:hover:not(:disabled) { background:#E3F0ED; }
   .actions { margin-top:26px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
   .trial-label { font-size:14px; color:var(--muted); margin-bottom:10px; }
   .stage { width:min(960px, 100%, calc((100vh - 190px) * 1.6)); aspect-ratio:960/600; border:1px solid var(--line);
@@ -53,6 +54,11 @@
   @keyframes spin { to { transform:rotate(360deg); } }
   .test-banner { background:#FFF3CD; color:#664D03; text-align:center; font-size:14px; padding:8px; border-bottom:1px solid #F1DC9C; }
   footer { text-align:center; font-size:13px; color:var(--muted); padding:16px; }
+  .code-box { border:2px solid var(--accent); border-radius:10px; padding:18px 22px; margin:0 0 26px; background:#F0F7F5; }
+  .code-box .code-label { font-size:15px; color:var(--muted); margin:0 0 6px; }
+  .code-row { display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+  .code { font-family:"Courier New", monospace; font-size:30px; font-weight:bold; letter-spacing:2px; user-select:all; }
+  .code-box p { font-size:15px; margin:10px 0 0; }
   .hidden { display:none !important; }
 </style>
 </head>
@@ -120,9 +126,21 @@ function participantId() {
   return id;
 }
 
+// A completion code that is different for every person, e.g. DOT-7K2M-9QXP.
+// It is saved in the submission_id column, so the researchers can match a code someone sends them to their data.
+// Letters and digits that look alike (0/O, 1/I/L) are left out so the code is easy to copy by hand.
+function completionCode() {
+  const A = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+  const n = new Uint32Array(8);
+  (window.crypto || window.msCrypto).getRandomValues(n);
+  const c = Array.from(n, x => A[x % A.length]).join("");
+  return "DOT-" + c.slice(0, 4) + "-" + c.slice(4);
+}
+const CODE_KEY = "dotStudyCompletionCode";
+
 let condName, COND, HINT_PAREN;
 const SESSION = {
-  submission_id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+  submission_id: completionCode(),
   participant_id: participantId(),
   source: FROM_PROLIFIC ? "prolific" : "link",
   study_id: params.get("STUDY_ID") || "",
@@ -200,16 +218,21 @@ async function start() {
   let r;
   try { [, r] = await Promise.all([preload(), assignCondition()]); }
   catch (e) { return blocked("The study could not load", "Please check your internet connection and reload this page."); }
-  if (r && r.completed) return blocked("You have already taken part", "Our records show that you have already completed this study. Thank you! Each person can take part only once.");
+  if (r && r.completed) {
+    let code = null;
+    try { code = localStorage.getItem(CODE_KEY); } catch (e) {}
+    return blocked("You have already taken part", "Our records show that you have already completed this study. Thank you! Each person can take part only once.",
+      code ? `<div class="code-box"><p class="code-label">Your completion code</p><div class="code">${esc(code)}</div></div>` : "");
+  }
   if (r && r.full) return blocked("This study is now full", FROM_PROLIFIC
     ? "We already have all the participants we need. Please return this study on Prolific (click “Stop without completing”). Thank you for your interest!"
     : "We already have all the participants we need. Thank you for your interest!");
   consent();
 }
 
-function blocked(title, text) {
+function blocked(title, text, extraHtml) {
   progress(0, "");
-  page(`<h1>${esc(title)}</h1><p>${esc(text)}</p>`);
+  page(`<h1>${esc(title)}</h1><p>${esc(text)}</p>${extraHtml || ""}`);
 }
 
 /* ----------------------------- pages ----------------------------- */
@@ -390,20 +413,33 @@ async function save() {
 function debrief(saved) {
   progress(TOTAL_STEPS, "Finished");
   const prolific = FROM_PROLIFIC && CONFIG.PROLIFIC_COMPLETION_URL;
+  const code = SESSION.submission_id;
+  if (!IS_TEST) { try { localStorage.setItem(CODE_KEY, code); } catch (e) {} }
   page(`
     <h1>Thank you for taking part!</h1>
-    ${saved ? "" : `<p class="error">We could not confirm that your answers were saved. ${FROM_PROLIFIC ? "You will still be paid. " : ""}Please let the researchers know so we can check.</p>`}
+    ${saved ? "" : `<p class="error">We could not confirm that your answers were saved. ${FROM_PROLIFIC ? "You will still be paid. " : ""}Please let the researchers know so we can check${prolific ? "" : ", and include your completion code below"}.</p>`}
+    ${prolific ? "" : `<div class="code-box">
+      <p class="code-label">Your completion code</p>
+      <div class="code-row"><div class="code" id="code">${esc(code)}</div><button class="secondary" id="copy">Copy code</button></div>
+      <p>Please copy this code and send it to the person who gave you the link to this study. It shows that you have finished.</p>
+    </div>`}
     <h2>What this study was about</h2>
     <p>We are studying whether an example number in the instructions (such as “e.g., 40”) changes people’s estimates. Each participant was randomly shown one of three versions: an example of 40, an example of 300, or no example. The example numbers were <b>not</b> hints about the correct answer: the pictures actually contained between 80 and 150 dots.</p>
     <p>Please do not share these details with anyone who might take this study, because it could affect their answers.</p>
     <div class="actions" id="end"></div>`);
   const end = document.getElementById("end");
+  const copy = document.getElementById("copy");
+  if (copy) copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(code); }
+    catch (e) { const r = document.createRange(); r.selectNodeContents(document.getElementById("code")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand("copy"); }
+    copy.textContent = "Copied ✓";
+  };
   if (prolific) {
     end.innerHTML = `<button id="done">Return to Prolific to finish</button><span class="muted small">You will be taken back to Prolific automatically in a few seconds.</span>`;
     document.getElementById("done").onclick = () => { location.href = CONFIG.PROLIFIC_COMPLETION_URL; };
     setTimeout(() => { location.href = CONFIG.PROLIFIC_COMPLETION_URL; }, 8000);
   } else {
-    end.innerHTML = `<p class="muted">You have finished the study. You can now close this window.</p>`;
+    end.innerHTML = `<p class="muted">After you have saved your code, you can close this window.</p>`;
   }
   if (DEBUG) {
     const b = document.createElement("button");

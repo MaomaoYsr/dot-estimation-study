@@ -23,6 +23,15 @@ individual estimates, and whether the bias is still there after combining each g
 - Test run (marked `is_test = 1`, not counted): add `?debug=1`, optionally `&cond=low|control|high`
 - Prolific: `…/dot-estimation-study/?PROLIFIC_PID={{%PROLIFIC_PID%}}&STUDY_ID={{%STUDY_ID%}}&SESSION_ID={{%SESSION_ID%}}`
 
+## Completion codes
+
+Everyone who opens the plain link gets a code that is different for each person, such as `DOT-7K2M-9QXP`,
+on the last page, with a Copy button. They send it to whoever gave them the link.
+The same code is stored in the `submission_id` column of `participants` and `trials`, so a code someone sends
+can be looked up in the sheet. If the person opens the link again in the same browser, the
+"You have already taken part" page shows their code again.
+People who arrive from Prolific (with a completion link set) are sent back to Prolific instead.
+
 ## Getting exactly 30 / 30 / 30 valid participants
 
 A participant is **valid** when they finish and pass the attention check.
